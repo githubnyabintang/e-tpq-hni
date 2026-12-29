@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#2E201D"/>
+  <rect x="28" y="28" width="456" height="456" rx="88" stroke="#C99A52" stroke-width="6" stroke-opacity="0.45"/>
+  <!-- 8-point geometric Islamic star emblem -->
+  <g transform="translate(256 232)">
+    <rect x="-78" y="-78" width="156" height="156" rx="12" stroke="#C99A52" stroke-width="14" fill="#6E4D41" fill-opacity="0.45"/>
+    <rect x="-78" y="-78" width="156" height="156" rx="12" transform="rotate(45)" stroke="#C99A52" stroke-width="14" fill="#3E6B48" fill-opacity="0.35"/>
+    <!-- Open book (Iqra) inside -->
+    <path d="M-46 14C-24 2 -10 4 0 16C10 4 24 2 46 14V-26C24 -38 10 -34 0 -22C-10 -34 -24 -38 -46 -26V14Z" fill="#F7F2E9" stroke="#C99A52" stroke-width="4" stroke-linejoin="round"/>
+    <line x1="0" y1="-22" x2="0" y2="16" stroke="#C99A52" stroke-width="3.5"/>
+    <!-- Star above book -->
+    <path d="M0 -62L4 -51L15 -51L6 -44L9 -33L0 -40L-9 -33L-6 -44L-15 -51L-4 -51L0 -62Z" fill="#C99A52"/>
+  </g>
+  <text x="256" y="416" text-anchor="middle" fill="#F7F2E9" font-family="Georgia, serif" font-weight="700" font-size="58" letter-spacing="2">e-TPQ HNI</text>
+</svg>

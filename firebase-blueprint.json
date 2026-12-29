@@ -1,0 +1,204 @@
+{
+  "entities": {
+    "TpqSettings": {
+      "title": "TpqSettings",
+      "description": "Identitas kelembagaan TPQ Masjid Hidayatullah Nurul Ilahi, zona waktu WITA, kop PDF A4, palet warna, dan preset catatan Ustadz.",
+      "type": "object",
+      "properties": {
+        "nama_lembaga": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "alamat_masjid": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "zona_waktu": { "type": "string", "enum": ["WITA"] },
+        "kop_subjudul": { "type": "string", "maxLength": 160 },
+        "nama_kepala_tpq": { "type": "string", "maxLength": 100 },
+        "preset_catatan": { "type": "array", "description": "Maksimal 12 frasa cepat catatan Ustadz" },
+        "palet_aktif": { "type": "string", "maxLength": 40 },
+        "owner_uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nama_lembaga", "zona_waktu", "owner_uid", "updated_at"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pengguna autentikasi dengan peran ketat ustadz atau orang_tua beserta ruang lingkup majelis.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["ustadz", "orang_tua"] },
+        "nama": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "majelis_id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "majelis_anak_ids": { "type": "array", "description": "Daftar majelis_id anak untuk orang_tua (maks 10)" },
+        "no_wa": { "type": "string", "maxLength": 24 },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["role", "nama", "majelis_anak_ids", "updated_at"]
+    },
+    "Majelis": {
+      "title": "Majelis",
+      "description": "Kelompok belajar atau majelis mengaji terisolasi berdasarkan majelis_id.",
+      "type": "object",
+      "properties": {
+        "nama_majelis": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "ustadz_uid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "nama_ustadz": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "klaster_fokus": { "type": "string", "enum": ["Dasar", "Menengah", "Lanjut", "Campuran"] },
+        "jadwal_rutin": { "type": "array", "description": "Daftar jadwal rutin mingguan (maks 7)" },
+        "status_aktif": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nama_majelis", "ustadz_uid", "klaster_fokus", "jadwal_rutin", "status_aktif", "created_at", "updated_at"]
+    },
+    "Santri": {
+      "title": "Santri",
+      "description": "Entitas peserta didik usia 5–8 tahun tanpa akun login, tertaut ke majelis dan wali_uid.",
+      "type": "object",
+      "properties": {
+        "majelis_id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "wali_uid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "nama_lengkap": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "panggilan_kios": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "nama_wali": { "type": "string", "maxLength": 100 },
+        "no_wa_wali": { "type": "string", "maxLength": 24 },
+        "jilid_aktif": { "type": "integer" },
+        "hal_aktif": { "type": "integer" },
+        "baris_aktif": { "type": "integer" },
+        "target_harian": { "type": "string", "maxLength": 80 },
+        "status_terakhir": { "type": "string", "enum": ["Mulai Dikenalkan", "Sedang Dimantapkan", "Lancar & Lanjut"] },
+        "total_bintang_bulan": { "type": "integer" },
+        "status_aktif": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["majelis_id", "wali_uid", "nama_lengkap", "panggilan_kios", "jilid_aktif", "hal_aktif", "baris_aktif", "status_aktif", "created_at", "updated_at"]
+    },
+    "JadwalSesi": {
+      "title": "JadwalSesi",
+      "description": "Jadwal sesi mengaji 60 menit berbasis tanggal WITA (YYYY-MM-DD), siklus 2 hari, dan antrean 3 zona.",
+      "type": "object",
+      "properties": {
+        "majelis_id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "tanggal_wita": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "siklus_hari": { "type": "integer" },
+        "status_sesi": { "type": "string", "enum": ["terjadwal", "berlangsung", "selesai"] },
+        "zona_misi": { "type": "array", "description": "Daftar santri_id di Zona Misi Sunyi (maks 40)" },
+        "zona_siap": { "type": "array", "description": "Daftar santri_id di Zona Siap (maks 10)" },
+        "zona_setor": { "type": "array", "description": "Daftar santri_id di Zona Setor (maks 5)" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["majelis_id", "tanggal_wita", "siklus_hari", "status_sesi", "zona_misi", "zona_siap", "zona_setor", "updated_at"]
+    },
+    "SetoranIqra": {
+      "title": "SetoranIqra",
+      "description": "Catatan presensi 5 status, baris Iqra, status non-punitif, bintang adab, dan catatan Ustadz per santri per sesi.",
+      "type": "object",
+      "properties": {
+        "majelis_id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "santri_id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "wali_uid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "tanggal_wita": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "sesi_ke": { "type": "integer" },
+        "presensi_5": { "type": "string", "enum": ["Hadir", "Terlambat", "Izin", "Sakit", "Alpa"] },
+        "jilid": { "type": "integer" },
+        "halaman": { "type": "integer" },
+        "baris": { "type": "integer" },
+        "status_non_punitif": { "type": "string", "enum": ["Mulai Dikenalkan", "Sedang Dimantapkan", "Lancar & Lanjut"] },
+        "bintang_adab": { "type": "integer" },
+        "catatan": { "type": "string", "maxLength": 400 },
+        "client_updated_ms": { "type": "integer" },
+        "versi_revisi": { "type": "integer" },
+        "server_ts": { "type": "string", "format": "date-time" }
+      },
+      "required": ["majelis_id", "santri_id", "wali_uid", "tanggal_wita", "sesi_ke", "presensi_5", "jilid", "halaman", "baris", "status_non_punitif", "bintang_adab", "catatan", "client_updated_ms", "versi_revisi", "server_ts"]
+    },
+    "KatalogMateri": {
+      "title": "KatalogMateri",
+      "description": "Kurikulum pendukung: Doa Harian, Surah Pendek, Bacaan Shalat, dan Adab Islami.",
+      "type": "object",
+      "properties": {
+        "majelis_id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "kategori": { "type": "string", "enum": ["Doa", "Surah", "Shalat", "Adab"] },
+        "judul": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "target_klaster": { "type": "string", "enum": ["Dasar", "Menengah", "Lanjut", "Semua"] },
+        "urutan": { "type": "integer" },
+        "aktif": { "type": "boolean" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["majelis_id", "kategori", "judul", "target_klaster", "urutan", "aktif", "updated_at"]
+    },
+    "ProgresMateri": {
+      "title": "ProgresMateri",
+      "description": "Capaian santri pada katalog materi tambahan menggunakan bahasa evaluasi non-punitif.",
+      "type": "object",
+      "properties": {
+        "majelis_id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "santri_id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "wali_uid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "materi_id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "status_non_punitif": { "type": "string", "enum": ["Mulai Dikenalkan", "Sedang Dimantapkan", "Lancar & Lanjut"] },
+        "tanggal_wita": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "catatan": { "type": "string", "maxLength": 300 },
+        "server_ts": { "type": "string", "format": "date-time" }
+      },
+      "required": ["majelis_id", "santri_id", "wali_uid", "materi_id", "status_non_punitif", "tanggal_wita", "catatan", "server_ts"]
+    },
+    "RekapBulanan": {
+      "title": "RekapBulanan",
+      "description": "Agregat bulanan kehadiran, rentang Iqra awal–akhir, materi tuntas, dan total Bintang Adab untuk cetak PDF A4.",
+      "type": "object",
+      "properties": {
+        "majelis_id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "santri_id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "wali_uid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "periode": { "type": "string", "pattern": "^\\d{4}-\\d{2}$", "maxLength": 7 },
+        "hadir": { "type": "integer" },
+        "terlambat": { "type": "integer" },
+        "izin": { "type": "integer" },
+        "sakit": { "type": "integer" },
+        "alpa": { "type": "integer" },
+        "iqra_awal": { "type": "string", "maxLength": 40 },
+        "iqra_akhir": { "type": "string", "maxLength": 40 },
+        "total_bintang": { "type": "integer" },
+        "materi_tuntas": { "type": "array", "description": "Daftar judul materi yang tuntas (maks 30)" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["majelis_id", "santri_id", "wali_uid", "periode", "hadir", "terlambat", "izin", "sakit", "alpa", "iqra_awal", "iqra_akhir", "total_bintang", "materi_tuntas", "updated_at"]
+    }
+  },
+  "firestore": {
+    "/tpq_settings/{configId}": {
+      "schema": { "$ref": "#/entities/TpqSettings" },
+      "description": "Pengaturan kelembagaan TPQ HNI dan preset catatan."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil pengguna RBAC (ustadz atau orang_tua) terisolasi."
+    },
+    "/majelis/{majelisId}": {
+      "schema": { "$ref": "#/entities/Majelis" },
+      "description": "Data majelis belajar terisolasi berdasarkan majelis_id."
+    },
+    "/santri/{santriId}": {
+      "schema": { "$ref": "#/entities/Santri" },
+      "description": "Data santri usia 5–8 tahun tertaut majelis dan wali_uid."
+    },
+    "/jadwal_sesi/{sesiId}": {
+      "schema": { "$ref": "#/entities/JadwalSesi" },
+      "description": "Jadwal sesi WITA dan susunan Antrean 3 Zona."
+    },
+    "/setoran_iqra/{docId}": {
+      "schema": { "$ref": "#/entities/SetoranIqra" },
+      "description": "Log presensi dan setoran Iqra per baris dengan ID deterministik."
+    },
+    "/katalog_materi/{materiId}": {
+      "schema": { "$ref": "#/entities/KatalogMateri" },
+      "description": "Katalog materi tambahan TPQ HNI."
+    },
+    "/progres_materi/{docId}": {
+      "schema": { "$ref": "#/entities/ProgresMateri" },
+      "description": "Progres materi tambahan per santri."
+    },
+    "/rekap_bulanan/{docId}": {
+      "schema": { "$ref": "#/entities/RekapBulanan" },
+      "description": "Agregat rekap bulanan siap cetak PDF A4."
+    }
+  }
+}

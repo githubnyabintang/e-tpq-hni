@@ -1,0 +1,402 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // === Reusable hardened helpers ===
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == 'bintoeng05@gmail.com';
+    }
+
+    function meExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function me() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isUstadz(majelisId) {
+      return isVerified() && meExists() && me().role == 'ustadz' && me().majelis_id == majelisId;
+    }
+
+    function isUstadzAny() {
+      return isVerified() && meExists() && me().role == 'ustadz';
+    }
+
+    function isOrangTua() {
+      return isSignedIn() && meExists() && me().role == 'orang_tua';
+    }
+
+    function isWaliOf(waliUid) {
+      return isOrangTua() && request.auth.uid == waliUid;
+    }
+
+    function isValidDateWita(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidPeriode(val) {
+      return val is string && val.size() == 7 && val.matches('^\\d{4}-\\d{2}$');
+    }
+
+    function isValidStatusNonPunitif(val) {
+      return val in ['Mulai Dikenalkan', 'Sedang Dimantapkan', 'Lancar & Lanjut'];
+    }
+
+    function isValidPresensi(val) {
+      return val in ['Hadir', 'Terlambat', 'Izin', 'Sakit', 'Alpa'];
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidStringArray(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // === Validation blueprints (strict types, sizes, keys, temporal integrity) ===
+    function isValidTpqSettings(data) {
+      return data.nama_lembaga is string && data.nama_lembaga.size() >= 2 && data.nama_lembaga.size() <= 120
+        && data.zona_waktu == 'WITA'
+        && data.owner_uid is string && data.owner_uid.size() >= 1 && data.owner_uid.size() <= 128
+        && data.updated_at == request.time
+        && isValidOptionalString(data, 'alamat_masjid', 200)
+        && isValidOptionalString(data, 'kop_subjudul', 160)
+        && isValidOptionalString(data, 'nama_kepala_tpq', 100)
+        && isValidOptionalString(data, 'palet_aktif', 40)
+        && (!('preset_catatan' in data) || isValidStringArray(data.preset_catatan, 12));
+    }
+
+    function isValidUserProfile(data) {
+      return data.role in ['ustadz', 'orang_tua']
+        && data.nama is string && data.nama.size() >= 2 && data.nama.size() <= 100
+        && data.majelis_id is string && (data.majelis_id == '' || isValidId(data.majelis_id))
+        && isValidStringArray(data.majelis_anak_ids, 10)
+        && data.no_wa is string && data.no_wa.size() <= 24
+        && data.updated_at == request.time;
+    }
+
+    function isValidMajelis(data) {
+      return isValidId(data.majelis_id)
+        && data.nama_majelis is string && data.nama_majelis.size() >= 2 && data.nama_majelis.size() <= 100
+        && isValidId(data.ustadz_uid)
+        && isValidOptionalString(data, 'nama_ustadz', 100)
+        && data.klaster_fokus in ['Dasar', 'Menengah', 'Lanjut', 'Campuran']
+        && isValidStringArray(data.jadwal_rutin, 7)
+        && data.status_aktif is bool
+        && data.updated_at == request.time
+        && data.created_at is timestamp;
+    }
+
+    function isValidSantri(data) {
+      return isValidId(data.majelis_id)
+        && isValidId(data.wali_uid)
+        && data.nama_lengkap is string && data.nama_lengkap.size() >= 2 && data.nama_lengkap.size() <= 100
+        && data.panggilan_kios is string && data.panggilan_kios.size() >= 1 && data.panggilan_kios.size() <= 24
+        && isValidOptionalString(data, 'nama_wali', 100)
+        && isValidOptionalString(data, 'no_wa_wali', 24)
+        && data.jilid_aktif is int && data.jilid_aktif >= 1 && data.jilid_aktif <= 6
+        && data.hal_aktif is int && data.hal_aktif >= 1 && data.hal_aktif <= 32
+        && data.baris_aktif is int && data.baris_aktif >= 1 && data.baris_aktif <= 15
+        && isValidOptionalString(data, 'target_harian', 80)
+        && (!('status_terakhir' in data) || isValidStatusNonPunitif(data.status_terakhir))
+        && (!('total_bintang_bulan' in data) || (data.total_bintang_bulan is int && data.total_bintang_bulan >= 0 && data.total_bintang_bulan <= 500))
+        && data.status_aktif is bool
+        && data.updated_at == request.time
+        && data.created_at is timestamp;
+    }
+
+    function isValidJadwalSesi(data) {
+      return isValidId(data.majelis_id)
+        && isValidDateWita(data.tanggal_wita)
+        && data.siklus_hari in [1, 2]
+        && data.status_sesi in ['terjadwal', 'berlangsung', 'selesai']
+        && isValidStringArray(data.zona_misi, 40)
+        && isValidStringArray(data.zona_siap, 10)
+        && isValidStringArray(data.zona_setor, 5)
+        && data.updated_at == request.time;
+    }
+
+    function isValidSetoranIqra(data) {
+      return isValidId(data.majelis_id)
+        && isValidId(data.santri_id)
+        && isValidId(data.wali_uid)
+        && isValidDateWita(data.tanggal_wita)
+        && data.sesi_ke is int && data.sesi_ke >= 1 && data.sesi_ke <= 5
+        && isValidPresensi(data.presensi_5)
+        && data.jilid is int && data.jilid >= 1 && data.jilid <= 6
+        && data.halaman is int && data.halaman >= 1 && data.halaman <= 32
+        && data.baris is int && data.baris >= 1 && data.baris <= 15
+        && isValidStatusNonPunitif(data.status_non_punitif)
+        && data.bintang_adab is int && data.bintang_adab >= 0 && data.bintang_adab <= 3
+        && data.catatan is string && data.catatan.size() <= 400
+        && data.client_updated_ms is int && data.client_updated_ms > 0
+        && data.versi_revisi is int && data.versi_revisi >= 1 && data.versi_revisi <= 10000
+        && data.server_ts == request.time;
+    }
+
+    function isValidKatalogMateri(data) {
+      return isValidId(data.majelis_id)
+        && data.kategori in ['Doa', 'Surah', 'Shalat', 'Adab']
+        && data.judul is string && data.judul.size() >= 2 && data.judul.size() <= 120
+        && data.target_klaster in ['Dasar', 'Menengah', 'Lanjut', 'Semua']
+        && data.urutan is int && data.urutan >= 1 && data.urutan <= 200
+        && data.aktif is bool
+        && data.updated_at == request.time;
+    }
+
+    function isValidProgresMateri(data) {
+      return isValidId(data.majelis_id)
+        && isValidId(data.santri_id)
+        && isValidId(data.wali_uid)
+        && isValidId(data.materi_id)
+        && isValidStatusNonPunitif(data.status_non_punitif)
+        && isValidDateWita(data.tanggal_wita)
+        && data.catatan is string && data.catatan.size() <= 300
+        && data.server_ts == request.time;
+    }
+
+    function isValidRekapBulanan(data) {
+      return isValidId(data.majelis_id)
+        && isValidId(data.santri_id)
+        && isValidId(data.wali_uid)
+        && isValidPeriode(data.periode)
+        && data.hadir is int && data.hadir >= 0 && data.hadir <= 60
+        && data.terlambat is int && data.terlambat >= 0 && data.terlambat <= 60
+        && data.izin is int && data.izin >= 0 && data.izin <= 60
+        && data.sakit is int && data.sakit >= 0 && data.sakit <= 60
+        && data.alpa is int && data.alpa >= 0 && data.alpa <= 60
+        && data.iqra_awal is string && data.iqra_awal.size() <= 40
+        && data.iqra_akhir is string && data.iqra_akhir.size() <= 40
+        && data.total_bintang is int && data.total_bintang >= 0 && data.total_bintang <= 500
+        && isValidStringArray(data.materi_tuntas, 30)
+        && data.updated_at == request.time;
+    }
+
+    // === 1. tpq_settings ===
+    match /tpq_settings/{configId} {
+      allow get: if isValidId(configId) && (isUstadzAny() || isOrangTua());
+      allow list: if isUstadzAny() || isOrangTua();
+      allow create: if isVerified() && isValidId(configId) && isValidTpqSettings(incoming())
+        && incoming().keys().hasAll(['nama_lembaga', 'zona_waktu', 'owner_uid', 'updated_at'])
+        && incoming().keys().hasOnly(['nama_lembaga', 'alamat_masjid', 'zona_waktu', 'kop_subjudul', 'nama_kepala_tpq', 'preset_catatan', 'palet_aktif', 'owner_uid', 'updated_at'])
+        && incoming().owner_uid == request.auth.uid
+        && (isBootstrapAdmin() || isUstadzAny());
+      allow update: if isVerified() && isValidId(configId) && isValidTpqSettings(incoming())
+        && incoming().owner_uid == existing().owner_uid
+        && (isBootstrapAdmin() || isUstadzAny())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['nama_lembaga', 'alamat_masjid', 'kop_subjudul', 'nama_kepala_tpq', 'preset_catatan', 'palet_aktif', 'updated_at']);
+      allow delete: if false;
+    }
+
+    // === 2. users (PII isolated strictly to document owner) ===
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if false;
+      allow create: if isVerified() && isValidId(uid) && isOwner(uid) && isValidUserProfile(incoming())
+        && incoming().keys().hasAll(['role', 'nama', 'majelis_id', 'majelis_anak_ids', 'no_wa', 'updated_at'])
+        && incoming().keys().hasOnly(['role', 'nama', 'majelis_id', 'majelis_anak_ids', 'no_wa', 'updated_at'])
+        && (incoming().role == 'orang_tua' || isBootstrapAdmin());
+      allow update: if isVerified() && isValidId(uid) && isOwner(uid) && isValidUserProfile(incoming())
+        && incoming().role == existing().role
+        && (incoming().majelis_id == existing().majelis_id || isBootstrapAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['nama', 'no_wa', 'majelis_id', 'majelis_anak_ids', 'updated_at']);
+      allow delete: if false;
+    }
+
+    // === 3. majelis ===
+    match /majelis/{majelisId} {
+      allow get: if isValidId(majelisId) && (
+        isUstadz(majelisId)
+        || (isOrangTua() && majelisId in me().majelis_anak_ids)
+        || isBootstrapAdmin()
+      );
+      allow list: if (isVerified() && resource.data.ustadz_uid == request.auth.uid)
+        || (isOrangTua() && resource.data.majelis_id in me().majelis_anak_ids)
+        || isBootstrapAdmin();
+      allow create: if isVerified() && isValidId(majelisId) && isValidMajelis(incoming())
+        && incoming().keys().hasAll(['majelis_id', 'nama_majelis', 'ustadz_uid', 'klaster_fokus', 'jadwal_rutin', 'status_aktif', 'created_at', 'updated_at'])
+        && incoming().keys().hasOnly(['majelis_id', 'nama_majelis', 'ustadz_uid', 'nama_ustadz', 'klaster_fokus', 'jadwal_rutin', 'status_aktif', 'created_at', 'updated_at'])
+        && incoming().majelis_id == majelisId
+        && incoming().ustadz_uid == request.auth.uid
+        && incoming().created_at == request.time
+        && (isUstadz(majelisId) || isBootstrapAdmin());
+      allow update: if isVerified() && isValidId(majelisId) && isValidMajelis(incoming())
+        && incoming().majelis_id == existing().majelis_id
+        && incoming().ustadz_uid == existing().ustadz_uid
+        && incoming().created_at == existing().created_at
+        && (isUstadz(majelisId) || isBootstrapAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['nama_majelis', 'nama_ustadz', 'klaster_fokus', 'jadwal_rutin', 'status_aktif', 'updated_at']);
+      allow delete: if false;
+    }
+
+    // === 4. santri ===
+    match /santri/{santriId} {
+      allow get: if isValidId(santriId) && (
+        isUstadz(existing().majelis_id)
+        || isWaliOf(existing().wali_uid)
+        || isBootstrapAdmin()
+      );
+      allow list: if isUstadz(resource.data.majelis_id)
+        || isWaliOf(resource.data.wali_uid)
+        || isBootstrapAdmin();
+      allow create: if isVerified() && isValidId(santriId) && isValidSantri(incoming())
+        && incoming().keys().hasAll(['majelis_id', 'wali_uid', 'nama_lengkap', 'panggilan_kios', 'jilid_aktif', 'hal_aktif', 'baris_aktif', 'status_aktif', 'created_at', 'updated_at'])
+        && incoming().keys().hasOnly(['majelis_id', 'wali_uid', 'nama_lengkap', 'panggilan_kios', 'nama_wali', 'no_wa_wali', 'jilid_aktif', 'hal_aktif', 'baris_aktif', 'target_harian', 'status_terakhir', 'total_bintang_bulan', 'status_aktif', 'created_at', 'updated_at'])
+        && incoming().created_at == request.time
+        && (isUstadz(incoming().majelis_id) || isBootstrapAdmin());
+      allow update: if isVerified() && isValidId(santriId) && isValidSantri(incoming())
+        && incoming().majelis_id == existing().majelis_id
+        && incoming().created_at == existing().created_at
+        && (isUstadz(existing().majelis_id) || isBootstrapAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['wali_uid', 'nama_lengkap', 'panggilan_kios', 'nama_wali', 'no_wa_wali', 'jilid_aktif', 'hal_aktif', 'baris_aktif', 'target_harian', 'status_terakhir', 'total_bintang_bulan', 'status_aktif', 'updated_at']);
+      allow delete: if false;
+    }
+
+    // === 5. jadwal_sesi ===
+    match /jadwal_sesi/{sesiId} {
+      allow get: if isValidId(sesiId) && (
+        isUstadz(existing().majelis_id)
+        || (isOrangTua() && existing().majelis_id in me().majelis_anak_ids)
+        || isBootstrapAdmin()
+      );
+      allow list: if isUstadz(resource.data.majelis_id)
+        || (isOrangTua() && resource.data.majelis_id in me().majelis_anak_ids)
+        || isBootstrapAdmin();
+      allow create: if isVerified() && isValidId(sesiId) && isValidJadwalSesi(incoming())
+        && incoming().keys().hasAll(['majelis_id', 'tanggal_wita', 'siklus_hari', 'status_sesi', 'zona_misi', 'zona_siap', 'zona_setor', 'updated_at'])
+        && incoming().keys().hasOnly(['majelis_id', 'tanggal_wita', 'siklus_hari', 'status_sesi', 'zona_misi', 'zona_siap', 'zona_setor', 'updated_at'])
+        && (isUstadz(incoming().majelis_id) || isBootstrapAdmin());
+      allow update: if isVerified() && isValidId(sesiId) && isValidJadwalSesi(incoming())
+        && incoming().majelis_id == existing().majelis_id
+        && existing().status_sesi != 'selesai'
+        && (isUstadz(existing().majelis_id) || isBootstrapAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['siklus_hari', 'status_sesi', 'zona_misi', 'zona_siap', 'zona_setor', 'updated_at']);
+      allow delete: if false;
+    }
+
+    // === 6. setoran_iqra ===
+    match /setoran_iqra/{docId} {
+      allow get: if isValidId(docId) && (
+        isUstadz(existing().majelis_id)
+        || isWaliOf(existing().wali_uid)
+        || isBootstrapAdmin()
+      );
+      allow list: if isUstadz(resource.data.majelis_id)
+        || isWaliOf(resource.data.wali_uid)
+        || isBootstrapAdmin();
+      allow create: if isVerified() && isValidId(docId) && isValidSetoranIqra(incoming())
+        && incoming().keys().hasAll(['majelis_id', 'santri_id', 'wali_uid', 'tanggal_wita', 'sesi_ke', 'presensi_5', 'jilid', 'halaman', 'baris', 'status_non_punitif', 'bintang_adab', 'catatan', 'client_updated_ms', 'versi_revisi', 'server_ts'])
+        && incoming().keys().hasOnly(['majelis_id', 'santri_id', 'wali_uid', 'tanggal_wita', 'sesi_ke', 'presensi_5', 'jilid', 'halaman', 'baris', 'status_non_punitif', 'bintang_adab', 'catatan', 'client_updated_ms', 'versi_revisi', 'server_ts'])
+        && (isUstadz(incoming().majelis_id) || isBootstrapAdmin())
+        && exists(/databases/$(database)/documents/santri/$(incoming().santri_id));
+      allow update: if isVerified() && isValidId(docId) && isValidSetoranIqra(incoming())
+        && incoming().majelis_id == existing().majelis_id
+        && incoming().santri_id == existing().santri_id
+        && incoming().wali_uid == existing().wali_uid
+        && incoming().tanggal_wita == existing().tanggal_wita
+        && incoming().sesi_ke == existing().sesi_ke
+        && (isUstadz(existing().majelis_id) || isBootstrapAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['presensi_5', 'jilid', 'halaman', 'baris', 'status_non_punitif', 'bintang_adab', 'catatan', 'client_updated_ms', 'versi_revisi', 'server_ts']);
+      allow delete: if false;
+    }
+
+    // === 7. katalog_materi ===
+    match /katalog_materi/{materiId} {
+      allow get: if isValidId(materiId) && (
+        isUstadz(existing().majelis_id)
+        || (isOrangTua() && existing().majelis_id in me().majelis_anak_ids)
+        || isBootstrapAdmin()
+      );
+      allow list: if isUstadz(resource.data.majelis_id)
+        || (isOrangTua() && resource.data.majelis_id in me().majelis_anak_ids)
+        || isBootstrapAdmin();
+      allow create: if isVerified() && isValidId(materiId) && isValidKatalogMateri(incoming())
+        && incoming().keys().hasAll(['majelis_id', 'kategori', 'judul', 'target_klaster', 'urutan', 'aktif', 'updated_at'])
+        && incoming().keys().hasOnly(['majelis_id', 'kategori', 'judul', 'target_klaster', 'urutan', 'aktif', 'updated_at'])
+        && (isUstadz(incoming().majelis_id) || isBootstrapAdmin());
+      allow update: if isVerified() && isValidId(materiId) && isValidKatalogMateri(incoming())
+        && incoming().majelis_id == existing().majelis_id
+        && (isUstadz(existing().majelis_id) || isBootstrapAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['kategori', 'judul', 'target_klaster', 'urutan', 'aktif', 'updated_at']);
+      allow delete: if false;
+    }
+
+    // === 8. progres_materi ===
+    match /progres_materi/{docId} {
+      allow get: if isValidId(docId) && (
+        isUstadz(existing().majelis_id)
+        || isWaliOf(existing().wali_uid)
+        || isBootstrapAdmin()
+      );
+      allow list: if isUstadz(resource.data.majelis_id)
+        || isWaliOf(resource.data.wali_uid)
+        || isBootstrapAdmin();
+      allow create: if isVerified() && isValidId(docId) && isValidProgresMateri(incoming())
+        && incoming().keys().hasAll(['majelis_id', 'santri_id', 'wali_uid', 'materi_id', 'status_non_punitif', 'tanggal_wita', 'catatan', 'server_ts'])
+        && incoming().keys().hasOnly(['majelis_id', 'santri_id', 'wali_uid', 'materi_id', 'status_non_punitif', 'tanggal_wita', 'catatan', 'server_ts'])
+        && (isUstadz(incoming().majelis_id) || isBootstrapAdmin());
+      allow update: if isVerified() && isValidId(docId) && isValidProgresMateri(incoming())
+        && incoming().majelis_id == existing().majelis_id
+        && incoming().santri_id == existing().santri_id
+        && incoming().wali_uid == existing().wali_uid
+        && incoming().materi_id == existing().materi_id
+        && (isUstadz(existing().majelis_id) || isBootstrapAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status_non_punitif', 'tanggal_wita', 'catatan', 'server_ts']);
+      allow delete: if false;
+    }
+
+    // === 9. rekap_bulanan ===
+    match /rekap_bulanan/{docId} {
+      allow get: if isValidId(docId) && (
+        isUstadz(existing().majelis_id)
+        || isWaliOf(existing().wali_uid)
+        || isBootstrapAdmin()
+      );
+      allow list: if isUstadz(resource.data.majelis_id)
+        || isWaliOf(resource.data.wali_uid)
+        || isBootstrapAdmin();
+      allow create: if isVerified() && isValidId(docId) && isValidRekapBulanan(incoming())
+        && incoming().keys().hasAll(['majelis_id', 'santri_id', 'wali_uid', 'periode', 'hadir', 'terlambat', 'izin', 'sakit', 'alpa', 'iqra_awal', 'iqra_akhir', 'total_bintang', 'materi_tuntas', 'updated_at'])
+        && incoming().keys().hasOnly(['majelis_id', 'santri_id', 'wali_uid', 'periode', 'hadir', 'terlambat', 'izin', 'sakit', 'alpa', 'iqra_awal', 'iqra_akhir', 'total_bintang', 'materi_tuntas', 'updated_at'])
+        && (isUstadz(incoming().majelis_id) || isBootstrapAdmin());
+      allow update: if isVerified() && isValidId(docId) && isValidRekapBulanan(incoming())
+        && incoming().majelis_id == existing().majelis_id
+        && incoming().santri_id == existing().santri_id
+        && incoming().wali_uid == existing().wali_uid
+        && incoming().periode == existing().periode
+        && (isUstadz(existing().majelis_id) || isBootstrapAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['hadir', 'terlambat', 'izin', 'sakit', 'alpa', 'iqra_awal', 'iqra_akhir', 'total_bintang', 'materi_tuntas', 'updated_at']);
+      allow delete: if false;
+    }
+  }
+}

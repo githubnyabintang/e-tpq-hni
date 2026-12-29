@@ -1,0 +1,6 @@
+{
+  "name": "e-TPQ HNI",
+  "description": "Sistem Manajemen Sesi Mengaji, Antrean 3 Zona, Presensi, Progres Iqra & Materi, Portal Orang Tua Real-Time, dan Rekap PDF A4 untuk TPQ Masjid Hidayatullah Nurul Ilahi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
